@@ -5,7 +5,7 @@ viewport, automatic spreads, and original raster dimensions. JPEG/PNG bytes
 are preserved unless splitting, orientation correction, or conversion is needed.
 Use --spread landscape --match-viewport for the tested H configuration.
 """
-import argparse, io, posixpath, re, uuid, zipfile
+import argparse, io, posixpath, re, sys, uuid, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -191,9 +191,34 @@ def write_epub(source, out, args, source_data=None):
         z.writestr('item/navigation.xhtml',nav)
     print(f'{out}: {count} pages, {W}x{H} viewport, RTL, spread={args.spread}')
 
+def convert_input(source, args, output=None, output_dir=None):
+    if source.is_dir():
+        source = source.resolve()
+    source_data = read_input(source)
+    title = book_title(args.title, source_data[1])
+    filename = safe_filename(title) if title else None
+    if output is not None:
+        out = output
+    else:
+        out = source.with_name((filename or input_name(source)+'-japanese')+'.epub')
+        if output_dir is not None:
+            out = output_dir / out.name
+        # When rebuilding an EPUB with a matching title, never overwrite the input.
+        if source.resolve()==out.resolve():
+            out = out.with_name(out.stem+'-japanese.epub')
+    if source.resolve()==out.resolve(): raise ValueError('Output must be different from input')
+    if out.exists(): raise FileExistsError(f'Output already exists: {out}')
+    try: write_epub(source,out,args,source_data)
+    except Exception:
+        if out.exists(): out.unlink()
+        raise
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('input',type=Path,help='Image directory (including subfolders), ZIP, CBZ or image-only EPUB'); p.add_argument('-o','--output',type=Path)
+    p.add_argument('input',type=Path,help='Image directory (including subfolders), ZIP, CBZ or image-only EPUB; parent directory with --batch')
+    p.add_argument('-o','--output',type=Path,help='Output EPUB filename, or output directory with --batch')
+    p.add_argument('--batch',action='store_true',help='Create one EPUB per immediate image directory or ZIP/CBZ in input; ignore existing EPUBs')
     p.add_argument('--iphone-duo', action=argparse.BooleanOptionalAction, default=False,
                    help='Use optional 1878x2670 logical viewport; default 1129x1600 matches Apple Books tests C/E')
     p.add_argument('--width', type=int, help='Override preset viewport width')
@@ -211,25 +236,30 @@ def main():
     a.width = default_w if a.width is None else a.width
     a.height = default_h if a.height is None else a.height
     if a.width<=0 or a.height<=0: p.error('Viewport dimensions must be positive')
-    try:
-        if a.input.is_dir():
-            a.input = a.input.resolve()
-        source_data = read_input(a.input)
-    except Exception as e:
-        p.exit(1, f'Error: {e}\n')
-    title = book_title(a.title, source_data[1])
-    filename = safe_filename(title) if title else None
-    if a.output is not None:
-        out = a.output
+    if a.batch:
+        if not a.input.is_dir(): p.error('--batch input must be a directory')
+        try:
+            sources = sorted(
+                (path for path in a.input.iterdir()
+                 if not path.name.startswith('.') and path.name != '__MACOSX'
+                 and (a.output is None or path.resolve() != a.output.resolve())
+                 and (path.is_dir() or (path.is_file() and path.suffix.lower() in ('.zip', '.cbz')))),
+                key=lambda path: (natural(path.name), path.name))
+            if not sources: raise ValueError('No image directories or ZIP/CBZ files found')
+            if a.output is not None:
+                a.output.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            p.exit(1, f'Error: {e}\n')
+        failed = 0
+        for source in sources:
+            try: convert_input(source,a,output_dir=a.output)
+            except Exception as e:
+                failed += 1
+                print(f'Error: {source}: {e}', file=sys.stderr)
+        print(f'Batch complete: {len(sources)-failed} created, {failed} failed.')
+        if failed: p.exit(1)
     else:
-        out = a.input.with_name((filename or input_name(a.input)+'-japanese')+'.epub')
-        # When rebuilding an EPUB with a matching title, never overwrite the input.
-        if a.input.resolve()==out.resolve():
-            out = out.with_name(out.stem+'-japanese.epub')
-    if a.input.resolve()==out.resolve(): p.error('Output must be different from input')
-    if out.exists(): p.error(f'Output already exists: {out}')
-    try: write_epub(a.input,out,a,source_data)
-    except Exception as e:
-        if out.exists(): out.unlink()
-        p.exit(1,f'Error: {e}\n')
+        try: convert_input(a.input,a,output=a.output)
+        except Exception as e:
+            p.exit(1,f'Error: {e}\n')
 if __name__=='__main__': main()

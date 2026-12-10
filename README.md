@@ -7,6 +7,7 @@ Designed to display a single page in portrait and a two-page spread in landscape
 ## Features
 
 - Convert ZIP, CBZ, image directories and image-only EPUB files.
+- Batch-convert a folder of image directories and ZIP/CBZ archives into separate EPUBs.
 - Right-to-left (RTL) page progression.
 - Automatic spread selection for portrait and landscape reading.
 - Preserve original JPEG and PNG data when no image processing is required.
@@ -48,6 +49,25 @@ python duomanga.py "Manga Folder"
 ```
 
 Images in subdirectories are included automatically. Hidden files, `__MACOSX` folders and non-image files are ignored.
+
+### Batch-convert a folder of books
+
+```bash
+python duomanga.py manga --batch
+```
+
+Each immediate subdirectory or ZIP/CBZ archive becomes a separate book. For example, `manga/book1.zip`, `manga/book2/`, `manga/book3/` and `manga/book4.zip` produce four files: `manga/book1-japanese.epub` through `manga/book4-japanese.epub`.
+
+Chapter folders inside each book are included in that book, not converted separately. Existing EPUBs, loose images, hidden entries and `__MACOSX` are ignored when discovering books.
+
+To save all books in a different directory (created automatically):
+
+```bash
+python duomanga.py manga --batch -o epubs
+```
+
+The output directory itself is excluded from book discovery. Layout and metadata options apply to every book; `--title` also controls each output filename, so use it only when a shared title is intended. Existing output files are never overwritten, including filename collisions between books. A failed book is reported without stopping the remaining conversions; the command exits with a nonzero status if any book fails.
+
 
 ### Rebuild an existing EPUB
 
@@ -126,9 +146,10 @@ The larger viewport is **not enabled by default** because it showed inconsistent
 
 | Option | Description |
 | --- | --- |
-| `input` | Image directory, ZIP, CBZ or image-only EPUB. |
-| `-o`, `--output PATH` | Explicit output path. |
-| `--title TITLE` | Override the book title. |
+| `input` | Image directory, ZIP, CBZ or image-only EPUB; parent directory with `--batch`. |
+| `-o`, `--output PATH` | Explicit output filename, or output directory with `--batch`. |
+| `--batch` | Convert each immediate image directory or ZIP/CBZ into a separate EPUB; ignore existing EPUBs. |
+| `--title TITLE` | Override the book title (every book in batch mode). |
 | `--author AUTHOR` | Override the book author. |
 | `--language CODE` | Override the language code (Japanese `ja` for image inputs by default). |
 | `--iphone-duo` / `--no-iphone-duo` | Enable or disable the 1878 × 2670 viewport preset. Disabled by default. |
