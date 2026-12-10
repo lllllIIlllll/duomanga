@@ -59,7 +59,11 @@ def read_source(z):
     return pages,title,authors,lang,True
 
 def read_input(source):
-    """Read a directory or archive using the same page ordering and metadata defaults."""
+    """Read pages, filling missing metadata from an input named '[Author] Title'."""
+    inferred_title, inferred_authors = None, []
+    match = re.fullmatch(r'\[([^\[\]]+)\]\s*(\S.*)', input_name(source).strip())
+    if match and match[1].strip():
+        inferred_title, inferred_authors = match[2].strip(), [match[1].strip()]
     if source.is_dir():
         files = []
         for path in source.rglob('*'):
@@ -68,9 +72,10 @@ def read_input(source):
                     and not any(part.startswith('.') or part == '__MACOSX' for part in rel.parts)):
                 files.append((rel.as_posix(), path))
         files.sort(key=lambda entry: (natural(entry[0]), entry[0]))
-        return [(name, path.read_bytes()) for name, path in files], None, [], 'ja', False
+        return [(name, path.read_bytes()) for name, path in files], inferred_title, inferred_authors, 'ja', False
     with zipfile.ZipFile(source) as zin:
-        return read_source(zin)
+        pages, title, authors, lang, is_epub = read_source(zin)
+    return pages, book_title(title, inferred_title), authors or inferred_authors, lang, is_epub
 
 
 def input_name(source):

@@ -85,13 +85,17 @@ python duomanga.py manga.zip --title "Manga Title" --author "Author Name"
 
 Output: `Manga Title.epub`
 
+In regular and batch modes, names matching `[Author] Title` supply missing title and author metadata. For files, the archive extension is ignored; for directories, the full directory name is used.
+
+Each flag overrides its corresponding field independently. Existing EPUB metadata takes priority over inferred values. Names that do not match retain the existing defaults.
+
 ### Specify the output filename
 
 ```bash
 python duomanga.py manga.zip -o output.epub
 ```
 
-By default, the output is saved alongside the input. An explicitly supplied title or existing EPUB title is used as the filename when available; otherwise, the input name is used with a `-japanese.epub` suffix. Existing output files are not overwritten.
+By default, the output is saved alongside the input. An explicitly supplied title, existing EPUB title or title inferred from `[Author] Title` is used as the filename when available; otherwise, the input name is used with a `-japanese.epub` suffix. Existing output files are not overwritten.
 
 ## Apple Books layout
 
